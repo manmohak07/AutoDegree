@@ -1,10 +1,12 @@
-import csv
-import datetime
-import docx
 from email import encoders
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from email.mime.base import MIMEBase
+from docx2pdf import convert
+from pathlib import Path
+import csv
+import datetime
+import docx
 import os
 import smtplib
 import time
@@ -48,9 +50,16 @@ with open('utils/details.csv', mode='r', newline='', encoding='utf-8') as file:
             para.text = para.text.replace('{{ROLL_NO}}', roll_no)
             para.text = para.text.replace('{{STREAM}}', stream)
 
-        filename = f'{year}/{stream}-{roll_no}-{name}-provisional_degree.docx'
+        docx_filename = (
+            f'{year}/{stream}-{roll_no}-{name}-provisional_degree.docx'
+        )
 
-        doc.save(filename)
+        pdf_filename = (
+            f'{year}/{stream}-{roll_no}-{name}-provisional_degree.pdf'
+        )
+
+        doc.save(docx_filename)
+        convert(docx_filename, pdf_filename)
 
         receiver_email_id = (
             f'{stream}_{roll_no}_{name}@university.edu.in'
@@ -69,7 +78,7 @@ with open('utils/details.csv', mode='r', newline='', encoding='utf-8') as file:
         msg.attach(MIMEText(body, 'plain'))
 
         # Attachment
-        with open(filename, 'rb') as attachment:
+        with open(pdf_filename, 'rb') as attachment:
 
             p = MIMEBase('application', 'octet-stream')
 
@@ -79,7 +88,7 @@ with open('utils/details.csv', mode='r', newline='', encoding='utf-8') as file:
 
             p.add_header(
                 'Content-Disposition',
-                f'attachment; filename={os.path.basename(filename)}'
+                f'attachment; filename={os.path.basename(pdf_filename)}'
             )
 
             msg.attach(p)
@@ -96,3 +105,8 @@ with open('utils/details.csv', mode='r', newline='', encoding='utf-8') as file:
 
         time.sleep(1)
 s.quit()
+
+folder = Path(year)
+for file in folder.glob('*.docx'):
+    if file.is_file():
+        file.unlink(missing_ok=True)  # Will not crash if the file is missing
