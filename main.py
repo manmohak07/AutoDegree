@@ -1,112 +1,52 @@
-from email import encoders
-from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
-from email.mime.base import MIMEBase
-from docx2pdf import convert
-from pathlib import Path
 import csv
 import datetime
-import docx
-import os
-import smtplib
 import time
 
-now = datetime.datetime.now()
-year = str(now.year)
+from model.student import Student
+from service.certificate_generator import CertificateGenerator
+from service.email_service import EmailService
 
-os.makedirs(year, exist_ok=True)
+def load_students(csv_path) -> list[Student]:
+    students = []
+    with open(csv_path, mode='r', newline='', encoding='utf-8') as file:
+        reader = csv.DictReader(file)
 
-try:
-    s = smtplib.SMTP('smtp.gmail.com', 587)
-    s.starttls()
+        for row in reader:
+            student = Student(
+                roll_no=row['roll_no'],
+                name=row['student_name'],
+                stream=row['stream']
+            )
+            students.append(student)
 
-    s.login(
-        os.getenv('SENDER_EMAIL'),
-        os.getenv('SENDER_PASSWORD')
+    return students
+
+
+def main():
+    year = str(datetime.datetime.now().year)
+    generator = CertificateGenerator(
+        template_path='utils/template.docx',
+        output_dir=year
     )
 
-except Exception as e:
-    print(f"SMTP setup failed: {e}")
-    exit(1)
+    email_service = EmailService()
 
-# Read Student details from CSV and process each student
-with open('utils/details.csv', mode='r', newline='', encoding='utf-8') as file:
-    reader = csv.DictReader(file)
+    try:
+        email_service.connect()
+        students = load_students('utils/details.csv')
+        for student in students:
+            docx_path = generator.generate_docx(student)
+            pdf_path = generator.convert_to_pdf(docx_path)
+            email_service.send_email(student, pdf_path)
 
-    for row in reader:
-        msg = MIMEMultipart()
-        msg['From'] = os.getenv('SENDER_EMAIL')
-        msg['Subject'] = 'Provisional Degree Certificate'
+            time.sleep(1)
 
-        roll_no = row['roll_no']
-        name = row['student_name']
-        stream = row['stream']
+    except Exception as e:
+        print(f"Error: {e}")
 
-        # fetch tempate
-        doc = docx.Document('utils/template.docx')
+    finally:
+        email_service.close()
+        generator.cleanup_docx()
 
-        for para in doc.paragraphs:
-            para.text = para.text.replace('{{NAME}}', name)
-            para.text = para.text.replace('{{ROLL_NO}}', roll_no)
-            para.text = para.text.replace('{{STREAM}}', stream)
-
-        docx_filename = (
-            f'{year}/{stream}-{roll_no}-{name}-provisional_degree.docx'
-        )
-
-        pdf_filename = (
-            f'{year}/{stream}-{roll_no}-{name}-provisional_degree.pdf'
-        )
-
-        doc.save(docx_filename)
-        convert(docx_filename, pdf_filename)
-
-        receiver_email_id = (
-            f'{stream}_{roll_no}_{name}@university.edu.in'
-        )
-
-        msg['To'] = receiver_email_id
-
-        body = f""" Dear {name},
-
-                    Please find attached your provisional degree certificate.
-
-                    Best regards,
-                    University Administration
-                """
-
-        msg.attach(MIMEText(body, 'plain'))
-
-        # Attachment
-        with open(pdf_filename, 'rb') as attachment:
-
-            p = MIMEBase('application', 'octet-stream')
-
-            p.set_payload(attachment.read())
-
-            encoders.encode_base64(p)
-
-            p.add_header(
-                'Content-Disposition',
-                f'attachment; filename={os.path.basename(pdf_filename)}'
-            )
-
-            msg.attach(p)
-
-        try:
-            s.sendmail(
-                os.getenv('SENDER_EMAIL'),
-                receiver_email_id,
-                msg.as_string()
-            )
-            print(f"Sent to {receiver_email_id}")
-        except Exception as e:
-            print(f"Failed for {receiver_email_id}: {e}")
-
-        time.sleep(1)
-s.quit()
-
-folder = Path(year)
-for file in folder.glob('*.docx'):
-    if file.is_file():
-        file.unlink(missing_ok=True)  # Will not crash if the file is missing
+if __name__ == "__main__":
+    main()

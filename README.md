@@ -17,17 +17,19 @@ pip install python-docx python-dotenv
 ## Project Structure
 
 ```bash
-project/
+AutoDegree/
 │
 ├── main.py
-├── .env
-├── .env.sample
+├── services/
+│   ├── email_service.py
+│   ├── certificate_generator.py
+│
+├── models/
+│   └── student.py
 │
 ├── utils/
-│   ├── template.docx
-│   └── details.csv
-│
-└── 2026/
+│   ├── details.csv
+│   └── template.docx
 ```
 
 ---
